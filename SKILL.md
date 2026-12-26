@@ -1,7 +1,7 @@
 ---
 name: surgical-implementation
 description: "Use when planning or implementing verified code changes."
-version: 1.1.0
+version: 1.2.0
 author: "TeacherEvan, Fenrie (Lea's AI wolf), Hermes Agent"
 license: MIT
 platforms: [linux, macos, windows]
@@ -93,7 +93,7 @@ Write all ephemeral V2 runtime, audit, and planning artifacts strictly inside `<
 5. **Architecture (`ARCHITECT`, `Architect`)**: Define module boundaries, pure shared policy modules, failure modes, and accessible Mermaid diagrams (`accTitle:`/`accDescr:`) in `ARCHITECTURE.md`.
 6. **Planning (`PLAN`, `Planner`)**: Break down dependency-ordered `OBJ-NNN` steps in `TODO.md`, assigning each an explicit `<TARGET_SCOPE>`, prerequisite list, and executable verification command.
 7. **Pre-Code Consistency Gate (`CONSISTENCY_GATE`, `Reviewer`)**: Cross-check `REQUIREMENTS.md`, `CODEBASE-STATE.md`, `ARCHITECTURE.md`, and `TODO.md` into `TRACEABILITY.md` (`max_consistency_retries: 5`; log retries to `audit/logs/retry-CONSISTENCY_GATE.jsonl`). Obtain plan approval (`APPROVAL_REQUIRED`) on high-risk scope before `IMPLEMENT`.
-8. **Scoped Implementation (`IMPLEMENT`, `Implementer`)**: Edit strictly inside `<TARGET_SCOPE>/**` + `TODO.md`. No stubs, bare `except` fallbacks, or hardcoded machine paths. Tick `[x]` in `TODO.md` only after item checks pass.
+8. **Scoped Implementation (`IMPLEMENT`, `Implementer`)**: Edit strictly inside `<TARGET_SCOPE>/**` + `TODO.md`. No stubs, bare `except` fallbacks, or hardcoded machine paths. Tick `[x]` in `TODO.md` only after item checks pass. Prefer targeted, contract-preserving edits to files that already pass the gates over wholesale rewrites — a rewrite discards the implicit API contract (return shapes, field names, types) that tests, schemas, and docs depend on. If a rewrite breaks contracts or gates, restore the known-good baseline and enhance incrementally (see [Implementation Pitfalls](references/implementation-pitfalls.md)).
 9. **Verification & Bounded Retries (`VERIFY`, `Verifier`)**: Run unit, integration, linter, typechecker, and `ast-grep` / static checks (`<= 3` cycles per `verification_attempts`, logging failures with the 11-class failure taxonomy to `audit/logs/retry-VERIFY.jsonl`). Exceeding 3 cycles triggers `STOP_AND_REQUEST_USER`.
 10. **Security Audit (`SECURITY_AUDIT`, `Security Auditor`)**: Score findings with **CVSS v4.0 + EPSS + CISA KEV**, SBOM/secret checks, and **SARIF 2.1.0** in `SECURITY.md` + `RISK.md`. Critical or unmitigated KEV findings force `BLOCKED`.
 11. **Final Audit (`FINAL_AUDIT`, `Final Auditor` + `Reviewer`)**: Cross-check git diff, test evidence, and requirements in `TRACEABILITY.md`, and close `runtime/{manifest.json,state.json,events.jsonl}` with `READY`, `READY_WITH_WARNINGS`, `NOT_READY`, or `BLOCKED`.
@@ -123,11 +123,26 @@ Write all ephemeral V2 runtime, audit, and planning artifacts strictly inside `<
 
 Before reporting completion to the user:
 
-1. Re-run the full relevant test, lint, typecheck, and schema suites **after the final edit**; report only directly observed counts, exit codes, and paths.
+1. Re-run the full relevant test, lint, typecheck, and schema suites **after the final edit**; report only directly observed counts, exit codes, and paths. A prior completion summary is a self-report, not evidence — re-run the gates fresh before claiming done, and never weaken or comment out assertions to force a green build (a vacuously passing test hides the defect while reporting success).
 2. Verify modified artifacts are saved/committed where requested (never run `git push` unless explicitly instructed) and read back live outputs/files to confirm what landed.
 3. Confirm no temporary files or unrequested edits remain outside `<TARGET_SCOPE>` and `docs/.scratch-audit/`.
+4. **In a fresh worktree, inspect `git status --short` and the tracked diff after the first editor/import/gate run.** Godot may rewrite tracked `project.godot` defaults merely by opening or importing the project; restore only that verified machine-generated normalization, then confirm the feature diff is otherwise intact before continuing.
 
 ---
+
+## Hard-Won Implementation Rules
+
+- Never weaken, comment out, or delete an assertion to make a test pass. Fix the
+  code or fix the test's incorrect expectation; a vacuous pass is a P0 regression.
+- Preserve public API contracts (return types, field names) when enhancing a
+  script that tests/schemas depend on; add new fields additively rather than
+  renaming existing ones.
+- Author large files with `write_file`/`patch`, never shell heredocs or `python -c`
+  string blobs — nested quotes/backslashes get mangled and produce silent syntax
+  errors. Verify a known-good baseline is green before and after a rewrite.
+- When a rewrite hangs, diagnose with `pytest -o faulthandler_timeout=N` to get the
+  stuck stack frame instead of guessing.
+- **User quality gate: "Is this the BEST you can do?" / "Show me the best you can do"** — treat as demand for complete, production-ready implementation with evidence (tests pass, deployed, verified), not a plan or partial fix. Respond with specific self-assessment (name the gap), then fix and verify end-to-end. No reassurance, no pause.
 
 ## Related Skills
 

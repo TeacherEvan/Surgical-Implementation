@@ -473,7 +473,7 @@ Record a trust note so downstream decisions carry provenance.
 {
   "workflow_id": "surgical-implementation-v2",
   "run_id": "run-001",
-  "skill_version": "1.1.0",
+  "skill_version": "1.2.0",
   "repository": "target-repo",
   "branch": "feat/plan-execution",
   "started_at": "2026-08-16T00:00:00Z",

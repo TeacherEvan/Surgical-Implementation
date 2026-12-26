@@ -1,4 +1,4 @@
-# Surgical Implementation (`surgical-implementation` v1.1.0)
+# Surgical Implementation (`surgical-implementation` v1.2.0)
 
 **Verification-driven software implementation skill powered by the G&L V2 15-state engineering state machine.**
 
@@ -23,7 +23,7 @@ Part of the [Agent-Surgery-Skills](https://github.com/TeacherEvan/Agent-Surgery-
 
 ```text
 Surgical-Implementation/
-├── SKILL.md                          # Core skill definition (v1.1.0, <=250 lines)
+├── SKILL.md                          # Core skill definition (v1.2.0, <=250 lines)
 ├── README.md                         # Repository documentation
 ├── AGENTS.md                         # AI agent engineering conventions & gates
 ├── LICENSE                           # MIT License
