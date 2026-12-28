@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import copy
+import importlib.util
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -185,11 +187,31 @@ def test_agent_envelopes_least_privilege_and_schema() -> None:
             "<RUN_WORKSPACE>/<TARGET_SCOPE>/**" not in by_role[ro_role]["allowed_paths"]
         )
 
-    # Negative mutant: wildcard write scope must fail schema validation
-    wildcard_env = copy.deepcopy(by_role["Planner"])
-    wildcard_env["allowed_paths"] = ["<RUN_WORKSPACE>/**"]
-    with pytest.raises(jsonschema.ValidationError):
-        _validate_instance(wildcard_env, envelope_schema)
+    # Final Auditor and Debriefer must support all 4 closing release verdicts
+    expected_verdicts = ["READY", "READY_WITH_WARNINGS", "NOT_READY", "BLOCKED"]
+    for verdict_role in ("Final Auditor", "Debriefer"):
+        verdict_enum = by_role[verdict_role]["return_schema"]["properties"][
+            "release_verdict"
+        ]["enum"]
+        assert verdict_enum == expected_verdicts
+
+    # Negative mutants: wildcard and root write scopes must fail schema validation
+    for forbidden_scope in (
+        "<RUN_WORKSPACE>/**",
+        "<RUN_WORKSPACE>/*",
+        "<RUN_WORKSPACE>",
+        "<RUN_WORKSPACE>/",
+        "*",
+        "**",
+        ".",
+        "./*",
+        "./**",
+        "/",
+    ):
+        wildcard_env = copy.deepcopy(by_role["Planner"])
+        wildcard_env["allowed_paths"] = [forbidden_scope]
+        with pytest.raises(jsonschema.ValidationError):
+            _validate_instance(wildcard_env, envelope_schema)
 
 
 def test_skill_markdown_hygiene_paths_and_links() -> None:
@@ -215,7 +237,7 @@ def test_skill_markdown_hygiene_paths_and_links() -> None:
     forbidden_patterns = (
         "/home/",
         "/Users/",
-        "Devil-sDelight",
+        "Devil-" + "sDelight",
         "code-review",
         "verify-before-planning-gaps",
         "~/.hermes/profiles/",
@@ -226,9 +248,21 @@ def test_skill_markdown_hygiene_paths_and_links() -> None:
         for pat in forbidden_patterns:
             assert pat not in text, f"Forbidden string {pat!r} found in {file_path}"
 
-    # Verify every markdown relative link in SKILL.md resolves cleanly
-    for target in re.findall(r"\]\((references/[^)#]+|schemas/[^)#]+)\)", skill_text):
-        assert (ROOT / target).is_file(), f"Dead link in SKILL.md: {target}"
+    # Verify every markdown relative link across SKILL, README, AGENTS, and references
+    link_files: list[Path] = [
+        ROOT / "SKILL.md",
+        ROOT / "README.md",
+        ROOT / "AGENTS.md",
+        *sorted(REFERENCES_DIR.glob("*.md")),
+    ]
+    link_re = re.compile(r"\[[^\]]*\]\(([^)#\s]+)(?:#[^)]*)?\)")
+    for file_path in link_files:
+        text = file_path.read_text(encoding="utf-8")
+        for target in link_re.findall(text):
+            if target.startswith(("http://", "https://", "mailto:", "#")):
+                continue
+            resolved = (file_path.parent / target).resolve()
+            assert resolved.exists(), f"Dead link in {file_path}: {target}"
 
     # Ensure every file in references/ is indexed by SKILL.md
     for ref_file in sorted(REFERENCES_DIR.glob("*.md")):
@@ -246,6 +280,7 @@ def test_conform_and_validate_package_pass() -> None:
     )
     assert conform_res.returncode == 0, conform_res.stdout + conform_res.stderr
     assert "PASS  Surgical-Implementation" in conform_res.stdout
+    assert "MIRROR DRIFT" not in conform_res.stdout
 
     pkg_script = (
         ROOT
@@ -351,3 +386,102 @@ def test_sync_skill_hermetic_mirror_prune_and_verify(tmp_path: Path) -> None:
     ) == "preserved\n"
     assert (install_dir / "README.md").is_file()
     assert (install_dir / "schemas" / "agent-envelope.schema.json").is_file()
+
+
+def _parse_top_level_templates(markdown: str) -> tuple[dict[str, list[str]], int]:
+    """Return top-level template headings mapped to outer fenced blocks and depth."""
+    sections: dict[str, list[str]] = {}
+    current_heading: str | None = None
+    open_ticks = 0
+    block_lines: list[str] = []
+    open_re = re.compile(r"^(`{3,})(.*)$")
+
+    for line in markdown.splitlines():
+        if open_ticks == 0:
+            heading_match = re.match(r"^(## \d+\..*)$", line)
+            if heading_match:
+                current_heading = heading_match.group(1)
+                sections[current_heading] = []
+                continue
+            fence_match = open_re.match(line)
+            if fence_match:
+                open_ticks = len(fence_match.group(1))
+                block_lines = []
+        else:
+            if line == "`" * open_ticks:
+                if current_heading is not None:
+                    sections[current_heading].append("\n".join(block_lines))
+                open_ticks = 0
+                block_lines = []
+            else:
+                block_lines.append(line)
+
+    return sections, open_ticks
+
+
+def test_all_14_artifact_templates_have_balanced_fences() -> None:
+    """All 14 template sections must stay top-level with balanced outer fences."""
+    templates_md = (REFERENCES_DIR / "v2-artifact-templates.md").read_text(
+        encoding="utf-8"
+    )
+    sections, unclosed_ticks = _parse_top_level_templates(templates_md)
+    assert unclosed_ticks == 0, "Unclosed fenced code block in v2-artifact-templates.md"
+
+    numbers = [int(h.split(".", 1)[0].removeprefix("## ")) for h in sections]
+    assert numbers == list(range(1, 15))
+    for heading, blocks in sections.items():
+        assert len(blocks) == 1, f"{heading} should have exactly 1 outer fenced block"
+
+    arch_heading = next(h for h in sections if h.startswith("## 3. ARCHITECTURE.md"))
+    arch_block = sections[arch_heading][0]
+    assert arch_block.count("```mermaid") == 2
+    assert "## Acceptance criteria mapping" in arch_block
+
+
+def test_places_api_radius_json_example_is_valid() -> None:
+    """Places API (New) snippet must parse as strict JSON using radius."""
+    places_md = (REFERENCES_DIR / "places-api-radius.md").read_text(encoding="utf-8")
+    blocks = _extract_fenced_blocks(places_md, "json")
+    assert len(blocks) == 1
+    payload: dict[str, Any] = json.loads(blocks[0])
+    circle = payload["locationRestriction"]["circle"]
+    assert circle["radius"] == 5000
+    assert "radiusMeters" not in circle
+
+
+def test_run_ci_locally_augmented_path_and_cache_isolation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """run-ci-locally.py must augment PATH deterministically and isolate caches."""
+    script_path = ROOT / "scripts" / "run-ci-locally.py"
+    spec = importlib.util.spec_from_file_location("run_ci_locally", script_path)
+    assert spec is not None and spec.loader is not None
+    mod: Any = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    augmented: str = mod._augmented_path("/usr/bin:/bin")
+    assert os.environ["PATH"] == "/usr/bin:/bin"
+    local_bin = os.path.expanduser("~/.local/bin")
+    if os.path.isdir(local_bin):
+        assert local_bin in augmented.split(os.pathsep)
+
+    fake_bin = tmp_path / "fakebin"
+    fake_bin.mkdir()
+    for tool in mod.LOCAL_CLI_TOOLS:
+        stub = fake_bin / tool
+        stub.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        stub.chmod(0o755)
+    (fake_bin / "python3").symlink_to(sys.executable)
+
+    empty_bin = tmp_path / "emptybin"
+    empty_bin.mkdir()
+    assert mod._tool_environment_ready(search_path=str(fake_bin)) is True
+    assert mod._tool_environment_ready(search_path=str(empty_bin)) is False
+
+    env: dict[str, str] = mod._build_step_env({"PATH": "/usr/bin"})
+    assert env["PYTHONDONTWRITEBYTECODE"] == "1"
+    assert env["RUFF_NO_CACHE"] == "true"
+    tmp_root = Path(tempfile.gettempdir()).resolve()
+    assert Path(env["MYPY_CACHE_DIR"]).resolve().is_relative_to(tmp_root)
+    assert "cache_dir=" in env["PYTEST_ADDOPTS"]
