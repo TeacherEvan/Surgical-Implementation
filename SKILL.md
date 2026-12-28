@@ -142,7 +142,7 @@ Before reporting completion to the user:
   errors. Verify a known-good baseline is green before and after a rewrite.
 - When a rewrite hangs, diagnose with `pytest -o faulthandler_timeout=N` to get the
   stuck stack frame instead of guessing.
-- **User quality gate: "Is this the BEST you can do?" / "Show me the best you can do"** — treat as demand for complete, production-ready implementation with evidence (tests pass, deployed, verified), not a plan or partial fix. Respond with specific self-assessment (name the gap), then fix and verify end-to-end. No reassurance, no pause.
+- **User quality gate: "Is this the BEST you can do?" / "Show me the best you can do"** — treat as demand for complete, production-ready implementation with evidence (tests pass, deployed, verified), not a plan or partial fix. Respond with specific self-assessment (name the gap), then fix and verify end-to-end. No reassurance, no pause. When the push-back follows an audit or remediation report, the gap is almost always an OPEN finding that still carries a fix blueprint, or a green tree left uncommitted because the pass ran out of budget: close the finding with a regression test, run the gates, commit and push before answering.
 
 ## Related Skills
 
