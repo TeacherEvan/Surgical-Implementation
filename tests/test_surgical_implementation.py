@@ -207,6 +207,8 @@ def test_agent_envelopes_least_privilege_and_schema() -> None:
         "./*",
         "./**",
         "/",
+        "/*",
+        "/**",
     ):
         wildcard_env = copy.deepcopy(by_role["Planner"])
         wildcard_env["allowed_paths"] = [forbidden_scope]
