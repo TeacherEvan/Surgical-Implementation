@@ -27,15 +27,16 @@ Surgical-Implementation/
 ├── README.md                         # Repository documentation
 ├── AGENTS.md                         # AI agent engineering conventions & gates
 ├── LICENSE                           # MIT License
+├── pyproject.toml                    # Ruff, mypy, and pytest configuration
 ├── references/                       # On-demand contracts, runbooks, & pitfalls
 │   ├── v2-governance.md              # State machine, gates, retries, 11-class taxonomy
 │   ├── v2-agent-envelopes.md         # 10 least-privilege mission envelopes & runtime adapter
-│   ├── v2-artifact-templates.md      # Templates #1–#17 + runtime schema examples
+│   ├── v2-artifact-templates.md      # Templates #1–#14 (docs, 17-section debrief, & runtime JSON)
 │   ├── plan-scan-dispatcher.md       # Step 0 routing rules & `-g` scan command
 │   ├── implementation-pitfalls.md    # Dual-agent, policy, AST, Three.js, Blender, Done rules
 │   ├── git-recovery-and-scan.md      # Untracked work recovery & clone disambiguation
-│   ├── convex-array-index-match.md   # Document ID vs positional array index mutations
-│   ├── places-api-radius.md          # Geolocation API radius/unit bounds
+│   ├── convex-array-index-match.md   # Convex v.array() index .eq() vs accumulating mutations
+│   ├── places-api-radius.md          # Places API (New) radius vs legacy radiusMeters (HTTP 400)
 │   ├── browser-real-profile.md       # chrome-devtools MCP & headless Chromium fallbacks
 │   └── skill-update-note.md          # Audit-hygiene notes aligned with surgical-audit
 ├── schemas/                          # Standalone Draft 2020-12 JSON Schemas
@@ -43,6 +44,7 @@ Surgical-Implementation/
 │   └── retry-log.schema.json         # Bounded-retry JSONL entry schema
 ├── scripts/                          # Repo-only validation & local-install mirror tooling
 │   ├── conform.py                    # Canonical family conformance checker
+│   ├── run-ci-locally.py             # Local replay runner for skill-ci.yml
 │   └── sync-skill.sh                 # Mirror & byte-verify into all local agent install roots
 ├── tests/                            # Behavioural, schema, envelope & mirror tests
 │   └── test_surgical_implementation.py

@@ -7,7 +7,7 @@ The Places API (New) `places:searchNearby` endpoint expects:
   "locationRestriction": {
     "circle": {
       "center": {"latitude": -25.7479, "longitude": 28.2293},
-      "radius": 5000  // NOT "radiusMeters"
+      "radius": 5000
     }
   }
 }

@@ -27,8 +27,8 @@ Consolidated field-tested engineering pitfalls, AST invariants, and host/environ
 
 ## 3. Domain, Build & Asset Pipelines
 
-- **Convex array index vs identity matching**: Positional index matching corrupts mutations when clients filter or reorder lists. Always key updates by stable document ID; see [Convex Array Index Match](convex-array-index-match.md).
-- **External API radius/unit assumptions**: Geolocation and map providers mix meters vs kilometers (`50000` m max radius in Places API) and clamp inputs silently. Check boundaries explicitly; see [Places API Radius](places-api-radius.md).
+- **Convex array index vs accumulating mutations**: Indexing a `v.array()` field and querying with exact equality (`.eq("deviceIds", [id])`) returns zero rows once a mutation appends a second element. Keep mutations exact-replace or filter with array inclusion; see [Convex Array Index Match](convex-array-index-match.md).
+- **Places API (New) `radius` vs legacy `radiusMeters`**: The Places API (New) `places:searchNearby` endpoint requires `"radius"` inside `locationRestriction.circle` — passing legacy `"radiusMeters"` returns HTTP 400. Verify against the live endpoint, not a mock fallback; see [Places API Radius](places-api-radius.md).
 - **Webpack bundle budget vs Three.js / heavy 3D assets**: Default asset size hints (`244 KiB`) fail CI or silently bloat builds when bundling `three` and WebGL chunks. Configure tree-shaken ES imports (`three/examples/jsm/...`), split async dynamic `import()` chunks for scenes/loaders, and tune `performance.hints` / chunk budgets consciously.
 - **Blender headless pipeline for game assets**: Never assume a GUI display server exists during asset export. Run `blender --background <scene.blend> --python <export_script.py>`, pin output format (`.glb`/`.gltf`), normalize scale/axis orientation (`+Y` up), and verify exported file presence and vertex/material counts from CLI.
 

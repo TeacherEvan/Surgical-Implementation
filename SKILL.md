@@ -56,11 +56,11 @@ Load detailed contracts and runbooks on demand rather than preloading into prima
 | [Plan Scan Dispatcher](references/plan-scan-dispatcher.md) | Step 0 routing rules and `-g` plan-discovery scan |
 | [V2 Governance & Gates](references/v2-governance.md) | State transitions, approval gates, bounded retries, 11-class taxonomy |
 | [V2 Agent Envelopes](references/v2-agent-envelopes.md) | Least-privilege envelopes (`read_paths`, `allowed_paths`, JSON `return_schema`) for 10 roles |
-| [V2 Artifact Templates](references/v2-artifact-templates.md) | Templates #1–#17 + `manifest.json`, `state.json`, `events.jsonl` contracts |
+| [V2 Artifact Templates](references/v2-artifact-templates.md) | Templates #1–#14 (docs, 17-section debrief, & `manifest.json`/`state.json`/`events.jsonl` contracts) |
 | [Implementation Pitfalls](references/implementation-pitfalls.md) | Dual-agent conflict, policy consolidation, Webpack/Blender/AST pitfalls |
 | [Git Recovery and Scan](references/git-recovery-and-scan.md) | Multi-checkout disambiguation and safe recovery of untracked work |
-| [Convex Array Index Match](references/convex-array-index-match.md) | Stable document-ID mutation rule vs positional array indices |
-| [Places API Radius](references/places-api-radius.md) | Unit clamping and distance bounds for geolocation queries |
+| [Convex Array Index Match](references/convex-array-index-match.md) | Convex `v.array()` index `.eq()` mismatch with accumulating array mutations |
+| [Places API Radius](references/places-api-radius.md) | Google Places API (New) `radius` field vs legacy `radiusMeters` (HTTP 400) |
 | [Browser Real Profile](references/browser-real-profile.md) | `chrome-devtools` MCP (`--executablePath /usr/bin/brave-browser`) + headless fallback |
 | [Skill Update Note](references/skill-update-note.md) | Audit hygiene alignment notes (`surgical-audit`, `.gitignore`, salvage rules) |
 | Schema: [Agent Envelope](schemas/agent-envelope.schema.json) | Draft 2020-12 JSON Schema enforcing least-privilege mission envelopes |
@@ -82,7 +82,7 @@ rg -l -g 'docs/**/*.md' -i 'todo|objective|tick|plan|WIP|\[x\]|\[ \]' .
 
 See [Plan Scan Dispatcher](references/plan-scan-dispatcher.md) for exact routing when incomplete plans vs complete plans exist (escalate review to `surgical-audit` or multi-agent execution to `surgical-orchestration`).
 
-### Steps 1–15: G&L V2 State Machine
+### G&L V2 State Machine (15 States)
 
 Write all ephemeral V2 runtime, audit, and planning artifacts strictly inside `<RUN_WORKSPACE>/docs/.scratch-audit/` — **never** inside this skill directory or production source folders.
 
@@ -92,8 +92,8 @@ Write all ephemeral V2 runtime, audit, and planning artifacts strictly inside `<
 4. **Codebase Baseline (`CODEBASE_STATE`, `Investigator`)**: Finalize current architecture, dependency versions, build/test baselines, and open debt in `CODEBASE-STATE.md`.
 5. **Architecture (`ARCHITECT`, `Architect`)**: Define module boundaries, pure shared policy modules, failure modes, and accessible Mermaid diagrams (`accTitle:`/`accDescr:`) in `ARCHITECTURE.md`.
 6. **Planning (`PLAN`, `Planner`)**: Break down dependency-ordered `OBJ-NNN` steps in `TODO.md`, assigning each an explicit `<TARGET_SCOPE>`, prerequisite list, and executable verification command.
-7. **Pre-Code Consistency Gate (`CONSISTENCY_GATE`, `Reviewer`)**: Cross-check `REQUIREMENTS.md`, `CODEBASE-STATE.md`, `ARCHITECTURE.md`, and `TODO.md` into `TRACEABILITY.md` (`max_consistency_retries: 5`; log retries to `audit/logs/retry-CONSISTENCY_GATE.jsonl`). Obtain plan approval (`APPROVAL_REQUIRED`) on high-risk scope before `IMPLEMENT`.
-8. **Scoped Implementation (`IMPLEMENT`, `Implementer`)**: Edit strictly inside `<TARGET_SCOPE>/**` + `TODO.md`. No stubs, bare `except` fallbacks, or hardcoded machine paths. Tick `[x]` in `TODO.md` only after item checks pass. Prefer targeted, contract-preserving edits to files that already pass the gates over wholesale rewrites — a rewrite discards the implicit API contract (return shapes, field names, types) that tests, schemas, and docs depend on. If a rewrite breaks contracts or gates, restore the known-good baseline and enhance incrementally (see [Implementation Pitfalls](references/implementation-pitfalls.md)).
+7. **Pre-Code Consistency Gate (`CONSISTENCY_GATE`, `Reviewer`)**: Cross-check `REQUIREMENTS.md`, `CODEBASE-STATE.md`, `ARCHITECTURE.md`, and `TODO.md` into `TRACEABILITY.md` (`AUTO`; `max_consistency_retries: 5`, escalating to `STOP_AND_REQUEST_USER` at 5 failures; log retries to `audit/logs/retry-CONSISTENCY_GATE.jsonl`) and verify scope/risk before entering `IMPLEMENT`.
+8. **Scoped Implementation (`IMPLEMENT`, `Implementer`)**: Edit strictly inside `<TARGET_SCOPE>/**` + `TODO.md`. Gate escalates by change risk (`AUTO` for normal in-scope work, `REVIEW` for broad refactors/security-sensitive/risky upgrades, `APPROVAL_REQUIRED` for destructive/prod/credential/permission/irreversible operations — obtain sign-off before executing). No stubs, bare `except` fallbacks, or hardcoded machine paths. Tick `[x]` in `TODO.md` only after item checks pass. Prefer targeted, contract-preserving edits to files that already pass the gates over wholesale rewrites — a rewrite discards the implicit API contract (return shapes, field names, types) that tests, schemas, and docs depend on. If a rewrite breaks contracts or gates, restore the known-good baseline and enhance incrementally (see [Implementation Pitfalls](references/implementation-pitfalls.md)).
 9. **Verification & Bounded Retries (`VERIFY`, `Verifier`)**: Run unit, integration, linter, typechecker, and `ast-grep` / static checks (`<= 3` cycles per `verification_attempts`, logging failures with the 11-class failure taxonomy to `audit/logs/retry-VERIFY.jsonl`). Exceeding 3 cycles triggers `STOP_AND_REQUEST_USER`.
 10. **Security Audit (`SECURITY_AUDIT`, `Security Auditor`)**: Score findings with **CVSS v4.0 + EPSS + CISA KEV**, SBOM/secret checks, and **SARIF 2.1.0** in `SECURITY.md` + `RISK.md`. Critical or unmitigated KEV findings force `BLOCKED`.
 11. **Final Audit (`FINAL_AUDIT`, `Final Auditor` + `Reviewer`)**: Cross-check git diff, test evidence, and requirements in `TRACEABILITY.md`, and close `runtime/{manifest.json,state.json,events.jsonl}` with `READY`, `READY_WITH_WARNINGS`, `NOT_READY`, or `BLOCKED`.
@@ -101,12 +101,13 @@ Write all ephemeral V2 runtime, audit, and planning artifacts strictly inside `<
 
 | State Group | Owning Role(s) | Primary Outputs (`docs/.scratch-audit/`) | Gate Mode |
 | --- | --- | --- | --- |
-| `INIT`, `DISCOVER`, `REQUIREMENTS`, `CODEBASE_STATE` | `Investigator` | `REQUIREMENTS.md`, `CODEBASE-STATE.md`, `runtime/*` | `AUTO` / `STOP_AND_REQUEST_USER` |
-| `RESEARCH`, `ARCHITECT`, `PLAN` | `Researcher`, `Architect`, `Planner` | `research/*`, `ARCHITECTURE.md`, `TODO.md` | `REVIEW` |
-| `CONSISTENCY_GATE` | `Reviewer` | `TRACEABILITY.md`, `audit/logs/retry-CONSISTENCY_GATE.jsonl` | `APPROVAL_REQUIRED` |
-| `IMPLEMENT` | `Implementer` | `<TARGET_SCOPE>/**`, `TODO.md` | `AUTO` |
-| `VERIFY` | `Verifier` | `CODEBASE-STATE.md`, `audit/logs/retry-VERIFY.jsonl` | `AUTO` |
-| `SECURITY_AUDIT`, `FINAL_AUDIT`, `COMPLETE` | `Security Auditor`, `Final Auditor`, `Reviewer` | `SECURITY.md`, `RISK.md`, `TRACEABILITY.md`, `runtime/*` | `BLOCKED` or `READY*` |
+| `INIT`, `DISCOVER`, `REQUIREMENTS`, `CODEBASE_STATE` | `Investigator` | `REQUIREMENTS.md`, `CODEBASE-STATE.md`, `runtime/*` | `AUTO` (or `STOP_AND_REQUEST_USER`) |
+| `RESEARCH`, `ARCHITECT`, `PLAN` | `Researcher`, `Architect`, `Planner` | `research/*`, `ARCHITECTURE.md`, `TODO.md` | `AUTO` |
+| `CONSISTENCY_GATE` | `Reviewer` | `TRACEABILITY.md`, `audit/logs/retry-CONSISTENCY_GATE.jsonl` | `AUTO` (`STOP_AND_REQUEST_USER` after 5 failures) |
+| `IMPLEMENT` | `Implementer` | `<TARGET_SCOPE>/**`, `TODO.md` | `AUTO` / `REVIEW` / `APPROVAL_REQUIRED` |
+| `VERIFY` | `Verifier` | `CODEBASE-STATE.md`, `audit/logs/retry-VERIFY.jsonl` | `AUTO` (`STOP_AND_REQUEST_USER` on budget exhaustion) |
+| `SECURITY_AUDIT` | `Security Auditor` | `SECURITY.md`, `RISK.md`, `runtime/events.jsonl` | `AUTO` (`BLOCKED` on `CRITICAL` / unmitigated KEV) |
+| `FINAL_AUDIT`, `COMPLETE` | `Final Auditor`, `Reviewer` | `TRACEABILITY.md`, `runtime/*` | `AUTO` (assigns `READY` / `READY_WITH_WARNINGS` / `NOT_READY` / `BLOCKED`) |
 | `DEBRIEF`, `HANDOFF` | `Debriefer` | `debrief.md` | `AUTO` |
 
 ---
