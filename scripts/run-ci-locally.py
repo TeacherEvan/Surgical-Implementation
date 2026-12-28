@@ -19,6 +19,7 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import tempfile
 from typing import Any
 
 REPO = pathlib.Path(__file__).resolve().parent.parent  # scripts/ -> repo root
@@ -34,9 +35,26 @@ LOCAL_CLI_TOOLS = (
 PYTHON_MODULES = ("yaml", "jsonschema")
 
 
-def _pytest_python() -> pathlib.Path | None:
+def _augmented_path(base_path: str | None = None) -> str:
+    """Prepend common user tool bin directories to PATH without duplicates."""
+    current_path = base_path if base_path is not None else os.environ.get("PATH", "")
+    path_parts = [p for p in current_path.split(os.pathsep) if p]
+    extra_bins = [
+        os.path.expanduser("~/.local/bin"),
+        os.path.expanduser("~/.npm-global/bin"),
+        "/home/linuxbrew/.linuxbrew/bin",
+        "/opt/homebrew/bin",
+    ]
+    for bin_dir in reversed(extra_bins):
+        if os.path.isdir(bin_dir) and bin_dir not in path_parts:
+            path_parts.insert(0, bin_dir)
+    return os.pathsep.join(path_parts)
+
+
+def _pytest_python(search_path: str | None = None) -> pathlib.Path | None:
     """Return the Python interpreter colocated with the pytest CLI, if any."""
-    pytest_bin = shutil.which("pytest")
+    effective_path = search_path if search_path is not None else _augmented_path()
+    pytest_bin = shutil.which("pytest", path=effective_path)
     if pytest_bin is None:
         return None
     probe_dir = pathlib.Path(pytest_bin).resolve().parent
@@ -46,13 +64,14 @@ def _pytest_python() -> pathlib.Path | None:
     return None
 
 
-def _tool_environment_ready() -> bool:
+def _tool_environment_ready(search_path: str | None = None) -> bool:
     """Return True when required CLI tools and runtime modules exist locally."""
-    if not all(shutil.which(cmd) for cmd in LOCAL_CLI_TOOLS):
+    effective_path = search_path if search_path is not None else _augmented_path()
+    if not all(shutil.which(cmd, path=effective_path) for cmd in LOCAL_CLI_TOOLS):
         return False
     if all(importlib.util.find_spec(mod) is not None for mod in PYTHON_MODULES):
         return True
-    pytest_py = _pytest_python()
+    pytest_py = _pytest_python(effective_path)
     if pytest_py is None:
         return False
     check = subprocess.run(
@@ -62,6 +81,21 @@ def _tool_environment_ready() -> bool:
         text=True,
     )
     return check.returncode == 0
+
+
+def _build_step_env(base_env: dict[str, str] | None = None) -> dict[str, str]:
+    """Build subprocess environment with augmented PATH and temp cache dirs."""
+    env = dict(os.environ if base_env is None else base_env)
+    tmp_root = pathlib.Path(tempfile.gettempdir())
+    env["PATH"] = _augmented_path(env.get("PATH", ""))
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env.setdefault("RUFF_NO_CACHE", "true")
+    env.setdefault("MYPY_CACHE_DIR", str(tmp_root / "mypy-impl"))
+    pytest_addopts = env.get("PYTEST_ADDOPTS", "")
+    if "cache_dir" not in pytest_addopts:
+        cache_opt = f"-o cache_dir={tmp_root / 'pytest-impl'}"
+        env["PYTEST_ADDOPTS"] = f"{pytest_addopts} {cache_opt}".strip()
+    return env
 
 
 def _load_yaml(text: str) -> dict[str, Any]:
@@ -106,19 +140,7 @@ def _run_step(index: int, step: dict[str, Any], tools_ready: bool) -> bool:
     run_script = run_script.replace("python3 -m pytest", "pytest").replace(
         "python -m pytest", "pytest"
     )
-    env = os.environ.copy()
-    extra_bins = [
-        os.path.expanduser("~/.local/bin"),
-        os.path.expanduser("~/.npm-global/bin"),
-        "/home/linuxbrew/.linuxbrew/bin",
-    ]
-    current_path = env.get("PATH", "")
-    path_parts = [p for p in current_path.split(os.pathsep) if p]
-    for bin_dir in reversed(extra_bins):
-        if os.path.isdir(bin_dir) and bin_dir not in path_parts:
-            path_parts.insert(0, bin_dir)
-    env["PATH"] = os.pathsep.join(path_parts)
-    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env = _build_step_env()
 
     proc = subprocess.run(
         ["bash", "-eo", "pipefail", "-c", run_script],
