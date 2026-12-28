@@ -129,7 +129,7 @@ Bounded retry logs are appended under `<RUN_WORKSPACE>/docs/.scratch-audit/audit
 
 ## 3. ARCHITECTURE.md
 
-```markdown
+````markdown
 # Architecture Blueprint
 
 ## Scope
@@ -184,6 +184,7 @@ flowchart TD
 
 - [ ] AC-001 → <where/how satisfied>
 - [ ] AC-002 → <where/how satisfied>
+````
 
 ---
 
@@ -409,7 +410,7 @@ Every Objective must trace to at least one Requirement and one Evidence entry.
 
 | ID | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|---|
-| RSK-001 | <what could go wrong> | LOW/MED/ HIGH/CRIT | LOW/MED/HIGH/CRIT | <how it is prevented/handled> |
+| RSK-001 | <what could go wrong> | LOW/MED/HIGH/CRIT | LOW/MED/HIGH/CRIT | <how it is prevented/handled> |
 | RSK-002 |  |  |  |  |
 
 ## Risk scoring

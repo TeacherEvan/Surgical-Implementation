@@ -47,7 +47,20 @@
         "type": "string",
         "minLength": 1,
         "not": {
-          "const": "<RUN_WORKSPACE>/**"
+          "enum": [
+            "<RUN_WORKSPACE>",
+            "<RUN_WORKSPACE>/",
+            "<RUN_WORKSPACE>/*",
+            "<RUN_WORKSPACE>/**",
+            "<RUN_WORKSPACE>/**/",
+            "*",
+            "**",
+            ".",
+            "./",
+            "./*",
+            "./**",
+            "/"
+          ]
         }
       }
     },

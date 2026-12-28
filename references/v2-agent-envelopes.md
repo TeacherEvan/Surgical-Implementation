@@ -488,7 +488,7 @@ Audits dependency CVEs, CWE/OWASP flaws, secret exposure, and CI/runtime permiss
 
 ### 9. Final Auditor (`M-09-FINAL-AUDIT`)
 
-Finalizes `TRACEABILITY.md`, closes `runtime/{manifest.json,state.json,events.jsonl}` (`READY` / `READY_WITH_WARNINGS` / `NOT_READY`), and hands off read-only audit records to `Debriefer`. Never edits `debrief.md`.
+Finalizes `TRACEABILITY.md`, closes `runtime/{manifest.json,state.json,events.jsonl}` (`READY` / `READY_WITH_WARNINGS` / `NOT_READY` / `BLOCKED`), and hands off read-only audit records to `Debriefer`. Never edits `debrief.md`.
 
 ```json
 {
@@ -526,7 +526,7 @@ Finalizes `TRACEABILITY.md`, closes `runtime/{manifest.json,state.json,events.js
       },
       "release_verdict": {
         "type": "string",
-        "enum": ["READY", "READY_WITH_WARNINGS", "NOT_READY"]
+        "enum": ["READY", "READY_WITH_WARNINGS", "NOT_READY", "BLOCKED"]
       },
       "schemas_valid": {
         "type": "boolean"
@@ -581,7 +581,7 @@ Synthesizes the final executive summary, evidence links, OTel metrics (`trace_id
       },
       "release_verdict": {
         "type": "string",
-        "enum": ["READY", "READY_WITH_WARNINGS", "NOT_READY"]
+        "enum": ["READY", "READY_WITH_WARNINGS", "NOT_READY", "BLOCKED"]
       },
       "rollback_documented": {
         "type": "boolean"
